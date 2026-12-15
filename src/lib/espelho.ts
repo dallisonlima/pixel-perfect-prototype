@@ -13,7 +13,7 @@ export interface LinhaEspelho {
   fim: string; // "18:50"
   descricao: string; // "Sobreaviso" ou justificativa
   tipo: "sobreaviso" | "acionamento";
-  texto: string; // "19:00 -> 19:50 = Sobreaviso"
+  texto: string; // "08/10/2026 19:00 -> 19:50 = Sobreaviso" (data antes do horário)
 }
 
 export interface DiaEspelho {
@@ -45,7 +45,10 @@ export function gerarIntervalosDoDia(
   dayStartMin: number,
   dayEndMin: number,
   acionamentos: Array<{ start: number; end: number; desc: string }>,
+  dataFormatada?: string,
 ): LinhaEspelho[] {
+  const comData = (inicio: string, fim: string, descricao: string) =>
+    `${dataFormatada ? `${dataFormatada} ` : ""}${inicio} -> ${fim} = ${descricao}`;
   const result: LinhaEspelho[] = [];
   let cursor = dayStartMin;
 
@@ -66,7 +69,7 @@ export function gerarIntervalosDoDia(
         fim,
         descricao,
         tipo: "sobreaviso",
-        texto: `${inicio} -> ${fim} = ${descricao}`,
+        texto: comData(inicio, fim, descricao),
       });
     }
 
@@ -79,7 +82,7 @@ export function gerarIntervalosDoDia(
       fim,
       descricao,
       tipo: "acionamento",
-      texto: `${inicio} -> ${fim} = ${descricao}`,
+      texto: comData(inicio, fim, descricao),
     });
 
     cursor = actEnd + 1;
@@ -96,7 +99,7 @@ export function gerarIntervalosDoDia(
       fim,
       descricao,
       tipo: "sobreaviso",
-      texto: `${inicio} -> ${fim} = ${descricao}`,
+      texto: comData(inicio, fim, descricao),
     });
   }
 
@@ -189,8 +192,13 @@ export function gerarEspelhoPlantao(
     }
   }
 
-  const linhasDia1 = gerarIntervalosDoDia(day1StartMin, day1EndMin, day1Acs);
-  const linhasDia2 = gerarIntervalosDoDia(day2StartMin, day2EndMin, day2Acs);
+  const linhasDia1 = gerarIntervalosDoDia(day1StartMin, day1EndMin, day1Acs, formatarDataBR(d1));
+  const linhasDia2 = gerarIntervalosDoDia(
+    day2StartMin,
+    day2EndMin,
+    day2Acs,
+    formatarDataBR(d2Date),
+  );
 
   const dias: DiaEspelho[] = [
     {
@@ -235,7 +243,7 @@ function linhaTrabalhada(inicio: Date, fim: Date, desc: string): LinhaEspelho {
     fim: horaFim,
     descricao,
     tipo: "acionamento",
-    texto: `${ini} -> ${horaFim} = ${descricao}`,
+    texto: `${formatarDataBR(inicio)} ${ini} -> ${horaFim} = ${descricao}`,
   };
 }
 

@@ -44,21 +44,21 @@ describe("Espelho de Plantão", () => {
     const espelho = gerarEspelhoPlantao(sobreaviso, acionamentos);
 
     expect(espelho.linhas.map((l) => l.texto)).toEqual([
-      "19:00 -> 19:50 = Sobreaviso",
-      "19:51 -> 20:20 = Problema no banco de dados",
-      "20:21 -> 23:59 = Sobreaviso",
-      "00:00 -> 00:45 = Sobreaviso",
-      "00:46 -> 01:30 = Erro no serviço de autenticação",
-      "01:31 -> 07:59 = Sobreaviso",
+      "08/10/2026 19:00 -> 19:50 = Sobreaviso",
+      "08/10/2026 19:51 -> 20:20 = Problema no banco de dados",
+      "08/10/2026 20:21 -> 23:59 = Sobreaviso",
+      "09/10/2026 00:00 -> 00:45 = Sobreaviso",
+      "09/10/2026 00:46 -> 01:30 = Erro no serviço de autenticação",
+      "09/10/2026 01:31 -> 07:59 = Sobreaviso",
     ]);
 
     expect(espelho.textoFormatado).toBe(
-      "19:00 -> 19:50 = Sobreaviso\n" +
-        "19:51 -> 20:20 = Problema no banco de dados\n" +
-        "20:21 -> 23:59 = Sobreaviso\n" +
-        "00:00 -> 00:45 = Sobreaviso\n" +
-        "00:46 -> 01:30 = Erro no serviço de autenticação\n" +
-        "01:31 -> 07:59 = Sobreaviso",
+      "08/10/2026 19:00 -> 19:50 = Sobreaviso\n" +
+        "08/10/2026 19:51 -> 20:20 = Problema no banco de dados\n" +
+        "08/10/2026 20:21 -> 23:59 = Sobreaviso\n" +
+        "09/10/2026 00:00 -> 00:45 = Sobreaviso\n" +
+        "09/10/2026 00:46 -> 01:30 = Erro no serviço de autenticação\n" +
+        "09/10/2026 01:31 -> 07:59 = Sobreaviso",
     );
   });
 
@@ -72,8 +72,8 @@ describe("Espelho de Plantão", () => {
     const espelho = gerarEspelhoPlantao(sobreaviso, []);
 
     expect(espelho.linhas.map((l) => l.texto)).toEqual([
-      "19:00 -> 23:59 = Sobreaviso",
-      "00:00 -> 07:59 = Sobreaviso",
+      "08/10/2026 19:00 -> 23:59 = Sobreaviso",
+      "09/10/2026 00:00 -> 07:59 = Sobreaviso",
     ]);
   });
 
@@ -105,10 +105,10 @@ describe("Espelho de Plantão", () => {
     const espelho = gerarEspelhoPlantao(sobreaviso, acionamentos);
 
     expect(espelho.linhas.map((l) => l.texto)).toEqual([
-      "19:00 -> 23:29 = Sobreaviso",
-      "23:30 -> 23:59 = Incidente crítico",
-      "00:00 -> 01:15 = Incidente crítico",
-      "01:16 -> 07:59 = Sobreaviso",
+      "08/10/2026 19:00 -> 23:29 = Sobreaviso",
+      "08/10/2026 23:30 -> 23:59 = Incidente crítico",
+      "09/10/2026 00:00 -> 01:15 = Incidente crítico",
+      "09/10/2026 01:16 -> 07:59 = Sobreaviso",
     ]);
   });
 
@@ -122,8 +122,8 @@ describe("Espelho de Plantão", () => {
     const espelho = gerarEspelhoPlantao(sobreaviso, []);
 
     expect(espelho.linhas.map((l) => l.texto)).toEqual([
-      "08:00 -> 23:59 = Sobreaviso",
-      "00:00 -> 07:59 = Sobreaviso",
+      "10/10/2026 08:00 -> 23:59 = Sobreaviso",
+      "11/10/2026 00:00 -> 07:59 = Sobreaviso",
     ]);
   });
 });
