@@ -98,7 +98,7 @@ describe("marcador de lançamento oficial", () => {
     expect(await screen.findByText(/sem acionamento/)).toBeInTheDocument();
     expect(document.querySelector("details")).toBeNull();
     expect(document.querySelector("pre")?.textContent).toBe(
-      "08:00 -> 23:59 = Sobreaviso\n00:00 -> 07:59 = Sobreaviso",
+      "10/10/2026 08:00 -> 23:59 = Sobreaviso\n11/10/2026 00:00 -> 07:59 = Sobreaviso",
     );
     expect(screen.getByText("0 de 1 dias lançados na plataforma oficial")).toBeInTheDocument();
 

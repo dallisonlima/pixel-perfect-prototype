@@ -56,8 +56,8 @@ describe("acionamento fora do plantão", () => {
     const espelho = gerarEspelhoPlantao(plantao, [agendado]);
 
     expect(espelho.linhas.map((l) => l.texto)).toEqual([
-      "19:00 -> 23:59 = Sobreaviso",
-      "00:00 -> 07:59 = Sobreaviso",
+      "08/10/2026 19:00 -> 23:59 = Sobreaviso",
+      "09/10/2026 00:00 -> 07:59 = Sobreaviso",
     ]);
   });
 
@@ -81,8 +81,8 @@ describe("acionamento fora do plantão", () => {
 
     expect(bloco?.titulo).toBe("Fora do plantão · 12/10/2026");
     expect(bloco?.linhas.map((l) => l.texto)).toEqual([
-      "10:00 -> 11:30 = Janela de manutenção agendada",
-      "14:00 -> 15:00 = Deploy",
+      "12/10/2026 10:00 -> 11:30 = Janela de manutenção agendada",
+      "12/10/2026 14:00 -> 15:00 = Deploy",
     ]);
     expect(bloco?.textoFormatado).not.toContain("Sobreaviso");
   });
@@ -103,8 +103,8 @@ describe("acionamento fora do plantão", () => {
       "Fora do plantão de 12/10/2026 a 13/10/2026",
     ]);
     expect(mes[1]?.linhas.map((l) => l.texto)).toEqual([
-      "23:30 -> 23:59 = Trabalho agendado",
-      "00:00 -> 01:15 = Trabalho agendado",
+      "12/10/2026 23:30 -> 23:59 = Trabalho agendado",
+      "13/10/2026 00:00 -> 01:15 = Trabalho agendado",
     ]);
     expect(mes.map((p) => p.foraDoPlantao)).toEqual([false, true]);
   });
