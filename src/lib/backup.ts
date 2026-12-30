@@ -2,11 +2,13 @@ import type { Acionamento, Sobreaviso, Tipo, UsuarioLocal } from "./db";
 
 export interface Backup {
   app: "ponto-sobreaviso";
-  versao: 1;
+  versao: 1 | 2;
   exportadoEm: string;
   sobreavisos: Sobreaviso[];
   acionamentos: Acionamento[];
   usuario: UsuarioLocal | null;
+  /** Presente a partir da versão 2 (calculadora). */
+  config?: Record<string, unknown> | null;
 }
 
 const TIPOS = new Set<Tipo>(["dia_semana", "sabado", "domingo", "feriado", "custom"]);
@@ -53,6 +55,10 @@ function usuario(valor: unknown): valor is UsuarioLocal {
   );
 }
 
+function configOk(valor: unknown) {
+  return valor === null || valor === undefined || objeto(valor);
+}
+
 export function lerBackup(texto: string): Backup {
   let valor: unknown;
   try {
@@ -60,7 +66,11 @@ export function lerBackup(texto: string): Backup {
   } catch {
     throw new Error("O arquivo não é um JSON válido.");
   }
-  if (!objeto(valor) || valor["app"] !== "ponto-sobreaviso" || valor["versao"] !== 1) {
+  if (
+    !objeto(valor) ||
+    valor["app"] !== "ponto-sobreaviso" ||
+    (valor["versao"] !== 1 && valor["versao"] !== 2)
+  ) {
     throw new Error("Este arquivo não é uma cópia do Ponto de Sobreaviso.");
   }
   if (!Array.isArray(valor["sobreavisos"]) || !valor["sobreavisos"].every(sobreaviso)) {
@@ -71,6 +81,9 @@ export function lerBackup(texto: string): Backup {
   }
   if (valor["usuario"] !== null && !usuario(valor["usuario"])) {
     throw new Error("A cópia não tem o usuário local.");
+  }
+  if (!configOk(valor["config"])) {
+    throw new Error("A cópia tem configuração inválida.");
   }
   return valor as unknown as Backup;
 }

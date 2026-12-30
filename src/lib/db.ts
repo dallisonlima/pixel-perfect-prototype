@@ -37,7 +37,7 @@ let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   if (!dbp)
     dbp = new Promise((res, rej) => {
-      const r = indexedDB.open(DB, 2);
+      const r = indexedDB.open(DB, 3);
       r.onupgradeneeded = () => {
         const d = r.result;
         if (!d.objectStoreNames.contains("sobreavisos"))
@@ -48,6 +48,8 @@ function open(): Promise<IDBDatabase> {
         }
         if (!d.objectStoreNames.contains("usuarios"))
           d.createObjectStore("usuarios", { keyPath: "usuario" });
+        if (!d.objectStoreNames.contains("config"))
+          d.createObjectStore("config", { keyPath: "id" });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
@@ -134,25 +136,36 @@ export const db = {
     if (!salvo || salvo.usuario !== usuario.trim()) return false;
     return salvo.senhaHash === (await hashSenha(senha));
   },
+  getConfig: async <T extends { id: string }>(id: string) =>
+    req<T | undefined>((await store("config")).get(id)),
+  putConfig: async <T extends { id: string }>(item: T) =>
+    req((await store("config", "readwrite")).put(item)),
   exportar: async (): Promise<Backup> => ({
     app: "ponto-sobreaviso",
-    versao: 1,
+    versao: 2,
     exportadoEm: new Date().toISOString(),
     sobreavisos: await db.allSobreavisos(),
     acionamentos: await db.allAcionamentos(),
     usuario: await db.getUsuario(),
+    config: (await db.getConfig("calculadora")) ?? null,
   }),
   importar: async (backup: Backup) => {
-    const t = (await open()).transaction(["sobreavisos", "acionamentos", "usuarios"], "readwrite");
+    const t = (await open()).transaction(
+      ["sobreavisos", "acionamentos", "usuarios", "config"],
+      "readwrite",
+    );
     const sobreavisos = t.objectStore("sobreavisos");
     const acionamentos = t.objectStore("acionamentos");
     const usuarios = t.objectStore("usuarios");
+    const config = t.objectStore("config");
     await req(sobreavisos.clear());
     await req(acionamentos.clear());
     await req(usuarios.clear());
+    await req(config.clear());
     for (const item of backup.sobreavisos) await req(sobreavisos.put(item));
     for (const item of backup.acionamentos) await req(acionamentos.put(item));
     if (backup.usuario) await req(usuarios.put(backup.usuario));
+    if (backup.config) await req(config.put(backup.config));
     await new Promise<void>((res, rej) => {
       t.oncomplete = () => res();
       t.onerror = () => rej(t.error);

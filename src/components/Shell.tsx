@@ -8,6 +8,7 @@ const links = [
   { to: "/", label: "Painel" },
   { to: "/calendario", label: "Calendário" },
   { to: "/relatorios", label: "Relatórios" },
+  { to: "/calculadora", label: "Calculadora" },
 ] as const;
 
 const KEY = "sobreaviso-auth";
@@ -155,7 +156,7 @@ function Ajustes() {
     try {
       const backup = lerBackup(await file.text());
       const ok = confirm(
-        "Isso substitui os plantões, acionamentos e o usuário deste navegador pela cópia do arquivo.",
+        "Isso substitui os plantões, acionamentos, a calculadora e o usuário deste navegador pela cópia do arquivo.",
       );
       if (!ok) return;
       await db.importar(backup);
@@ -184,8 +185,8 @@ function Ajustes() {
             <h2 className="text-xl font-semibold">Ajustes</h2>
             <p className="text-sm text-muted-foreground">
               Baixe uma cópia para levar os dados a outro navegador ou restaurar depois de limpar o
-              cache. O arquivo inclui plantões, acionamentos e o usuário local. A senha em texto não
-              entra no arquivo.
+              cache. O arquivo inclui plantões, acionamentos, parâmetros da calculadora e o usuário
+              local. A senha em texto não entra no arquivo.
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-primary" onClick={baixar}>
