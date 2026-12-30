@@ -1,13 +1,21 @@
 import type { Backup } from "./backup";
 
 // IndexedDB local (100% client-side) — stores: sobreavisos, acionamentos
-export type Tipo = "dia_semana" | "sabado" | "domingo";
+export type Tipo = "dia_semana" | "sabado" | "domingo" | "feriado" | "custom";
 export interface Sobreaviso {
   id: string;
   data: string;
   tipo: Tipo;
   /** Dia já lançado na plataforma oficial, mesmo sem acionamento. */
   lancado?: boolean;
+  /** Início em minutos desde 00:00 do dia do plantão. Se omitido, usa o padrão do tipo. */
+  inicioMin?: number;
+  /** Fim em minutos desde 00:00 do dia de término (`data` + fimDiaOffset). */
+  fimMin?: number;
+  /** 0 = termina no mesmo dia; 1 = termina no dia seguinte (padrão dos plantões). */
+  fimDiaOffset?: 0 | 1;
+  /** Observação opcional (ex.: cobertura de alguém). */
+  nota?: string;
 }
 export interface Acionamento {
   id: string;
@@ -64,11 +72,42 @@ async function store(name: string, mode: IDBTransactionMode = "readonly") {
 export const db = {
   allSobreavisos: async () => req<Sobreaviso[]>((await store("sobreavisos")).getAll()),
   allAcionamentos: async () => req<Acionamento[]>((await store("acionamentos")).getAll()),
+  getSobreaviso: async (data: string) =>
+    req<Sobreaviso | undefined>((await store("sobreavisos")).get(data)),
   toggleSobreaviso: async (data: string) => {
     const s = await store("sobreavisos", "readwrite");
     const existing = await req<Sobreaviso | undefined>(s.get(data));
     if (existing) await req(s.delete(data));
-    else await req(s.put({ id: data, data, tipo: tipoDe(data) }));
+    else await req(s.put(sobreavisoPadrao(data)));
+  },
+  putSobreaviso: async (item: Sobreaviso) =>
+    req((await store("sobreavisos", "readwrite")).put(item)),
+  deleteSobreaviso: async (data: string) =>
+    req((await store("sobreavisos", "readwrite")).delete(data)),
+  /** Marca vários dias com o mesmo horário (cobertura / período). Sobrescreve existentes. */
+  marcarPeriodo: async (de: string, ate: string, modelo: Omit<Sobreaviso, "id" | "data">) => {
+    const inicio = parseDate(de);
+    const fim = parseDate(ate);
+    if (fim < inicio) throw new Error("A data final deve ser depois da inicial.");
+    const s = await store("sobreavisos", "readwrite");
+    for (let d = new Date(inicio); d <= fim; d.setDate(d.getDate() + 1)) {
+      const data = toISO(d);
+      const existing = await req<Sobreaviso | undefined>(s.get(data));
+      const tipo =
+        modelo.tipo === "feriado" || modelo.tipo === "custom" ? modelo.tipo : tipoDe(data);
+      await req(
+        s.put({
+          id: data,
+          data,
+          tipo,
+          inicioMin: modelo.inicioMin,
+          fimMin: modelo.fimMin,
+          fimDiaOffset: modelo.fimDiaOffset,
+          nota: modelo.nota,
+          lancado: existing?.lancado,
+        }),
+      );
+    }
   },
   marcarSobreavisoLancado: async (data: string) => {
     const s = await store("sobreavisos", "readwrite");
@@ -140,19 +179,92 @@ export function tipoDe(iso: string): Tipo {
   const w = parseDate(iso).getDay();
   return w === 6 ? "sabado" : w === 0 ? "domingo" : "dia_semana";
 }
-export function janela(iso: string) {
-  const d = parseDate(iso);
-  const t = tipoDe(iso);
-  const inicio = new Date(d);
-  inicio.setHours(t === "dia_semana" ? 19 : 8, 0, 0, 0);
-  const fim = new Date(d);
-  fim.setDate(fim.getDate() + 1);
-  fim.setHours(8, 0, 0, 0);
+
+export function minParaHora(min: number) {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  return { h: Math.floor(m / 60), m: m % 60 };
+}
+
+export function horaParaMin(h: number, m = 0) {
+  return h * 60 + m;
+}
+
+export function fmtMinClock(min: number) {
+  const { h, m } = minParaHora(min);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** Horário padrão conforme o tipo (ou o dia da semana se não for especial). */
+export function horarioPadrao(iso: string, tipo: Tipo = tipoDe(iso)) {
+  const integral = tipo === "sabado" || tipo === "domingo" || tipo === "feriado";
+  return {
+    inicioMin: horaParaMin(integral ? 8 : 19),
+    fimMin: horaParaMin(8),
+    fimDiaOffset: 1 as const,
+  };
+}
+
+export function sobreavisoPadrao(data: string): Sobreaviso {
+  return { id: data, data, tipo: tipoDe(data) };
+}
+
+export function resolucaoHorario(s: Pick<Sobreaviso, "data" | "tipo" | "inicioMin" | "fimMin" | "fimDiaOffset">) {
+  if (s.inicioMin != null && s.fimMin != null) {
+    return {
+      inicioMin: s.inicioMin,
+      fimMin: s.fimMin,
+      fimDiaOffset: (s.fimDiaOffset ?? 1) as 0 | 1,
+    };
+  }
+  const tipo = s.tipo === "custom" ? tipoDe(s.data) : s.tipo;
+  return horarioPadrao(s.data, tipo);
+}
+
+/** Aceita o plantão completo (respeita horário custom) ou só a data ISO (padrão do dia). */
+export function janela(s: Sobreaviso | string) {
+  const plantao: Pick<Sobreaviso, "data" | "tipo" | "inicioMin" | "fimMin" | "fimDiaOffset"> =
+    typeof s === "string" ? { data: s, tipo: tipoDe(s) } : s;
+  const { inicioMin, fimMin, fimDiaOffset } = resolucaoHorario(plantao);
+  const si = minParaHora(inicioMin);
+  const sf = minParaHora(fimMin);
+  const inicio = parseDate(plantao.data);
+  inicio.setHours(si.h, si.m, 0, 0);
+  const fim = parseDate(plantao.data);
+  fim.setDate(fim.getDate() + fimDiaOffset);
+  fim.setHours(sf.h, sf.m, 0, 0);
+  if (fim <= inicio) {
+    // Mesmo horário no mesmo dia (ex.: 08→08 com offset 0) não é válido — empurra 1 dia.
+    fim.setDate(fim.getDate() + 1);
+  }
   return { inicio, fim, horas: (fim.getTime() - inicio.getTime()) / 3.6e6 };
 }
+
+export function badgeHorario(s: Sobreaviso) {
+  const { inicioMin, fimMin, fimDiaOffset } = resolucaoHorario(s);
+  const j = janela(s);
+  if (j.horas === 24 && inicioMin === horaParaMin(8) && fimMin === horaParaMin(8) && fimDiaOffset === 1) {
+    return "24h";
+  }
+  const ini = fmtMinClock(inicioMin);
+  const fim = fmtMinClock(fimMin);
+  return fimDiaOffset === 0 ? `${ini}–${fim}` : `${ini}→${fim}`;
+}
+
+export function rotuloPlantao(s: Sobreaviso) {
+  const base = TIPO_LABEL[s.tipo] ?? TIPO_LABEL.custom;
+  if (s.tipo === "custom" || (s.inicioMin != null && s.fimMin != null)) {
+    const { inicioMin, fimMin, fimDiaOffset } = resolucaoHorario(s);
+    const faixa = fimDiaOffset === 0
+      ? `${fmtMinClock(inicioMin)}–${fmtMinClock(fimMin)}`
+      : `${fmtMinClock(inicioMin)}→${fmtMinClock(fimMin)} (+1)`;
+    return s.tipo === "custom" ? `Personalizado · ${faixa}` : `${base} · ${faixa}`;
+  }
+  return base;
+}
+
 export function sobreavisoAtivo(list: Sobreaviso[], now = new Date()) {
   return list.find((s) => {
-    const j = janela(s.data);
+    const j = janela(s);
     return now >= j.inicio && now < j.fim;
   });
 }
@@ -179,4 +291,6 @@ export const TIPO_LABEL: Record<Tipo, string> = {
   dia_semana: "Dia útil · 19h→08h",
   sabado: "Sábado · 24h",
   domingo: "Domingo · 24h",
+  feriado: "Feriado · 24h",
+  custom: "Horário personalizado",
 };

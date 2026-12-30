@@ -9,7 +9,7 @@ import {
   janela,
   fmtDur,
   fmtHoras,
-  TIPO_LABEL,
+  rotuloPlantao,
   type Acionamento,
   type Sobreaviso,
 } from "@/lib/db";
@@ -51,7 +51,7 @@ export function Relatorios() {
     .sort((p, q) => p.inicio_acionamento - q.inicio_acionamento);
   const foraDoPlantao = (x: Acionamento) => !plantaoDoAcionamento(s, x);
   const dur = (x: Acionamento) => x.fim_acionamento! - x.inicio_acionamento;
-  const hSob = doMes.reduce((t, x) => t + janela(x.data).horas, 0);
+  const hSob = doMes.reduce((t, x) => t + janela(x).horas, 0);
   const msTrab = acs.filter((x) => !foraDoPlantao(x)).reduce((t, x) => t + dur(x), 0);
   const msExtra = acs.filter(foraDoPlantao).reduce((t, x) => t + dur(x), 0);
   const dias = [...doMes].sort((p, q) => p.data.localeCompare(q.data));
@@ -165,9 +165,10 @@ export function Relatorios() {
                     <p className="font-medium capitalize">{quando}</p>
                     <p className="text-sm text-muted-foreground">
                       {grupo.plantao
-                        ? `${TIPO_LABEL[grupo.plantao.tipo]} · ${fmtHoras(janela(grupo.data).horas)}`
+                        ? `${rotuloPlantao(grupo.plantao)} · ${fmtHoras(janela(grupo.plantao).horas)}`
                         : "Fora do plantão"}
                       {grupo.chamados.length === 0 ? " · sem acionamento" : ""}
+                      {grupo.plantao?.nota ? ` · ${grupo.plantao.nota}` : ""}
                     </p>
                   </div>
                   {grupo.plantao && (

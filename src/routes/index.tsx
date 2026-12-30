@@ -8,7 +8,7 @@ import {
   sobreavisoAtivo,
   janela,
   fmtDur,
-  TIPO_LABEL,
+  rotuloPlantao,
   type Acionamento,
   type Sobreaviso,
 } from "@/lib/db";
@@ -50,7 +50,7 @@ export function Painel() {
 
   const ativo = sobreavisoAtivo(list, new Date(now));
   const proximo = list
-    .map((s) => ({ s, j: janela(s.data) }))
+    .map((s) => ({ s, j: janela(s) }))
     .filter((x) => x.j.inicio.getTime() > now)
     .sort((a, b) => a.j.inicio.getTime() - b.j.inicio.getTime())[0];
 
@@ -117,8 +117,8 @@ export function Painel() {
           <>
             <span className="badge-on">Você está de sobreaviso</span>
             <p className="text-muted-foreground">
-              {TIPO_LABEL[ativo.tipo]} · até{" "}
-              {janela(ativo.data).fim.toLocaleString("pt-BR", {
+              {rotuloPlantao(ativo)} · até{" "}
+              {janela(ativo).fim.toLocaleString("pt-BR", {
                 weekday: "short",
                 hour: "2-digit",
                 minute: "2-digit",

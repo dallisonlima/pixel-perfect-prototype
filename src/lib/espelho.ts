@@ -1,5 +1,4 @@
 import {
-  tipoDe,
   parseDate,
   toISO,
   janela,
@@ -123,107 +122,101 @@ function formatarDataBR(d: Date): string {
   return `${dia}/${mes}/${ano}`;
 }
 
+function minutosNoDia(ms: number) {
+  const d = new Date(ms);
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+/** Quebra a janela [inicio, fim) em segmentos civis (meia-noite), com fim exclusivo → último minuto = fim−1. */
+function segmentosDaJanela(inicio: Date, fim: Date) {
+  const segs: { data: Date; startMin: number; endMin: number }[] = [];
+  let cursor = new Date(inicio);
+  while (cursor < fim) {
+    const virada = new Date(cursor);
+    virada.setDate(virada.getDate() + 1);
+    virada.setHours(0, 0, 0, 0);
+    const ate = fim < virada ? new Date(fim) : virada;
+    const startMin = minutosNoDia(cursor.getTime());
+    // fim exclusivo: se o segmento termina na virada/fim exato, o último minuto exibido é o anterior
+    const endExclusive = minutosNoDia(ate.getTime());
+    const endMin =
+      ate.getTime() === virada.getTime() || (ate.getHours() === 0 && ate.getMinutes() === 0 && ate > cursor)
+        ? 23 * 60 + 59
+        : Math.max(startMin, endExclusive - 1);
+    if (endMin >= startMin) segs.push({ data: new Date(cursor), startMin, endMin });
+    cursor = ate;
+  }
+  return segs;
+}
+
 export function gerarEspelhoPlantao(
   sobreaviso: Sobreaviso,
   todosAcionamentos: Acionamento[],
 ): PlantaoEspelho {
-  const d1 = parseDate(sobreaviso.data);
-  const tipo = tipoDe(sobreaviso.data);
-
-  const d1Start = new Date(d1);
-  d1Start.setHours(tipo === "dia_semana" ? 19 : 8, 0, 0, 0);
-
-  const midnight = new Date(d1);
-  midnight.setDate(midnight.getDate() + 1);
-  midnight.setHours(0, 0, 0, 0);
-
-  const d2End = new Date(midnight);
-  d2End.setHours(8, 0, 0, 0);
-
-  const d2Date = new Date(midnight);
+  const { inicio: janelaInicio, fim: janelaFim } = janela(sobreaviso);
+  const segmentos = segmentosDaJanela(janelaInicio, janelaFim);
 
   // Só acionamentos que começam dentro deste plantão. Os demais vão para o bloco fora do plantão.
   const acs = todosAcionamentos.filter(
     (a) =>
       a.fim_acionamento !== null &&
-      a.inicio_acionamento >= d1Start.getTime() &&
-      a.inicio_acionamento < d2End.getTime(),
+      a.inicio_acionamento >= janelaInicio.getTime() &&
+      a.inicio_acionamento < janelaFim.getTime(),
   );
 
-  const day1StartMin = tipo === "dia_semana" ? 19 * 60 : 8 * 60;
-  const day1EndMin = 23 * 60 + 59; // 23:59
+  const dias: DiaEspelho[] = segmentos.map((seg) => {
+    const diaIni = new Date(seg.data);
+    diaIni.setHours(0, 0, 0, 0);
+    const diaFim = new Date(diaIni);
+    diaFim.setDate(diaFim.getDate() + 1);
 
-  const day2StartMin = 0; // 00:00
-  const day2EndMin = 7 * 60 + 59; // 07:59
+    const segStartMs = diaIni.getTime() + seg.startMin * 60_000;
+    const segEndMs = diaIni.getTime() + (seg.endMin + 1) * 60_000; // exclusivo após o último minuto
 
-  const day1Acs: Array<{ start: number; end: number; desc: string }> = [];
-  const day2Acs: Array<{ start: number; end: number; desc: string }> = [];
+    const dayAcs: Array<{ start: number; end: number; desc: string }> = [];
+    for (const ac of acs) {
+      const acIni = ac.inicio_acionamento;
+      const acFim = ac.fim_acionamento!;
+      if (acIni >= segEndMs || acFim <= segStartMs) continue;
 
-  for (const ac of acs) {
-    const acIni = new Date(ac.inicio_acionamento);
-    const acFim = new Date(ac.fim_acionamento!);
-
-    // Parte no Dia 1
-    if (acIni.getTime() < midnight.getTime() && acFim.getTime() > d1Start.getTime()) {
       const startMin =
-        acIni.getTime() <= d1Start.getTime()
-          ? day1StartMin
-          : acIni.getHours() * 60 + acIni.getMinutes();
-
+        acIni <= segStartMs ? seg.startMin : minutosNoDia(Math.max(acIni, segStartMs));
+      const clippedEnd = Math.min(acFim, segEndMs);
       const endMin =
-        acFim.getTime() >= midnight.getTime()
-          ? day1EndMin
-          : acFim.getHours() * 60 + acFim.getMinutes();
+        clippedEnd >= segEndMs
+          ? seg.endMin
+          : minutosNoDia(clippedEnd);
 
-      day1Acs.push({ start: startMin, end: endMin, desc: ac.justificativa });
+      dayAcs.push({ start: startMin, end: endMin, desc: ac.justificativa });
     }
 
-    // Parte no Dia 2
-    if (acFim.getTime() > midnight.getTime() && acIni.getTime() < d2End.getTime()) {
-      const startMin =
-        acIni.getTime() <= midnight.getTime() ? 0 : acIni.getHours() * 60 + acIni.getMinutes();
+    return {
+      data: toISO(seg.data),
+      dataFormatada: formatarDataBR(seg.data),
+      diaSemana: DIAS_SEMANA[seg.data.getDay()] ?? "",
+      linhas: gerarIntervalosDoDia(
+        seg.startMin,
+        seg.endMin,
+        dayAcs,
+        formatarDataBR(seg.data),
+      ),
+    };
+  });
 
-      const endMin =
-        acFim.getTime() >= d2End.getTime()
-          ? day2EndMin
-          : acFim.getHours() * 60 + acFim.getMinutes();
-
-      day2Acs.push({ start: startMin, end: endMin, desc: ac.justificativa });
-    }
-  }
-
-  const linhasDia1 = gerarIntervalosDoDia(day1StartMin, day1EndMin, day1Acs, formatarDataBR(d1));
-  const linhasDia2 = gerarIntervalosDoDia(
-    day2StartMin,
-    day2EndMin,
-    day2Acs,
-    formatarDataBR(d2Date),
-  );
-
-  const dias: DiaEspelho[] = [
-    {
-      data: sobreaviso.data,
-      dataFormatada: formatarDataBR(d1),
-      diaSemana: DIAS_SEMANA[d1.getDay()] ?? "",
-      linhas: linhasDia1,
-    },
-    {
-      data: toISO(d2Date),
-      dataFormatada: formatarDataBR(d2Date),
-      diaSemana: DIAS_SEMANA[d2Date.getDay()] ?? "",
-      linhas: linhasDia2,
-    },
-  ];
-
-  const todasLinhas = [...linhasDia1, ...linhasDia2];
+  const todasLinhas = dias.flatMap((d) => d.linhas);
   const textoFormatado = todasLinhas.map((l) => l.texto).join("\n");
+  const d1 = segmentos[0]?.data ?? parseDate(sobreaviso.data);
+  const dUltimo = segmentos[segmentos.length - 1]?.data ?? d1;
 
   return {
     id: sobreaviso.id,
     dataPlantao: sobreaviso.data,
     dataInicioFormatada: formatarDataBR(d1),
-    dataFimFormatada: formatarDataBR(d2Date),
-    titulo: `Plantão de ${formatarDataBR(d1)} a ${formatarDataBR(d2Date)}`,
+    dataFimFormatada: formatarDataBR(dUltimo),
+    titulo:
+      toISO(d1) === toISO(dUltimo)
+        ? `Plantão de ${formatarDataBR(d1)}`
+        : `Plantão de ${formatarDataBR(d1)} a ${formatarDataBR(dUltimo)}`,
     dias,
     linhas: todasLinhas,
     textoFormatado,
@@ -332,7 +325,7 @@ export function gerarEspelhoMes(
     .filter((s) => doMes(s.data))
     .sort((a, b) => a.data.localeCompare(b.data))
     .map((s) => ({
-      ordem: janela(s.data).inicio.getTime(),
+      ordem: janela(s).inicio.getTime(),
       espelho: gerarEspelhoPlantao(s, todosAcionamentos),
     }));
   const fora = gerarEspelhoForaDoPlantao(sobreavisos, todosAcionamentos)

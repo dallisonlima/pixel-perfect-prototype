@@ -9,10 +9,14 @@ export interface Backup {
   usuario: UsuarioLocal | null;
 }
 
-const TIPOS = new Set<Tipo>(["dia_semana", "sabado", "domingo"]);
+const TIPOS = new Set<Tipo>(["dia_semana", "sabado", "domingo", "feriado", "custom"]);
 
 function objeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null && !Array.isArray(valor);
+}
+
+function minValido(valor: unknown) {
+  return typeof valor === "number" && Number.isFinite(valor) && valor >= 0 && valor < 1440;
 }
 
 function sobreaviso(valor: unknown): valor is Sobreaviso {
@@ -21,7 +25,13 @@ function sobreaviso(valor: unknown): valor is Sobreaviso {
     typeof valor["id"] === "string" &&
     typeof valor["data"] === "string" &&
     TIPOS.has(valor["tipo"] as Tipo) &&
-    (valor["lancado"] === undefined || typeof valor["lancado"] === "boolean")
+    (valor["lancado"] === undefined || typeof valor["lancado"] === "boolean") &&
+    (valor["inicioMin"] === undefined || minValido(valor["inicioMin"])) &&
+    (valor["fimMin"] === undefined || minValido(valor["fimMin"])) &&
+    (valor["fimDiaOffset"] === undefined ||
+      valor["fimDiaOffset"] === 0 ||
+      valor["fimDiaOffset"] === 1) &&
+    (valor["nota"] === undefined || typeof valor["nota"] === "string")
   );
 }
 
